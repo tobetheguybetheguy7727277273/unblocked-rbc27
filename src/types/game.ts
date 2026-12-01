@@ -22,8 +22,13 @@ export interface ParsedIframe {
 
 export function isSafeIframeUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  if (!trimmed || trimmed.startsWith('//')) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) {
+    return true;
+  }
+  if (!trimmed.includes(':')) {
+    return true;
+  }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';

@@ -37,7 +37,7 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/games.json')
+    fetch('./games.json')
       .then((res) => {
         if (!res.ok) throw new Error('Unable to load games.json catalog');
         return res.json() as Promise<GameEntry[]>;

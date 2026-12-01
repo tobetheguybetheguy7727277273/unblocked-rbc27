@@ -6,9 +6,9 @@
     "players": "1 Player",
     "controls": "Arrow Keys / WASD",
     "description": "Steer your segmented serpent across the grid, collect amber cubes, and beat your high score without hitting walls.",
-    "thumbnail": "/src/assets/images/game_cover_snake_1796162351817.jpg",
+    "thumbnail": "./src/assets/images/game_cover_snake_1796162351817.jpg",
     "featured": true,
-    "iframe": "<iframe src=\"/games/snake.html\" title=\"Grid Serpent\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
+    "iframe": "<iframe src=\"./games/snake.html\" title=\"Grid Serpent\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
   },
   {
     "id": "prism-breaker",
@@ -17,9 +17,9 @@
     "players": "1 Player",
     "controls": "Mouse / Left & Right",
     "description": "Deflect the energy sphere with angled paddle bounces to shatter layered brick formations across escalating levels.",
-    "thumbnail": "/src/assets/images/game_cover_breakout_1796162352439.jpg",
+    "thumbnail": "./src/assets/images/game_cover_breakout_1796162352439.jpg",
     "featured": false,
-    "iframe": "<iframe src=\"/games/breakout.html\" title=\"Prism Breaker\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
+    "iframe": "<iframe src=\"./games/breakout.html\" title=\"Prism Breaker\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
   },
   {
     "id": "tile-2048",
@@ -28,9 +28,9 @@
     "players": "1 Player",
     "controls": "Arrow Keys / Swipe",
     "description": "Slide numbered slate and gold tiles across a 4x4 tray, merging matching values until you forge the 2048 tile.",
-    "thumbnail": "/src/assets/images/game_cover_2048_1796162352597.jpg",
+    "thumbnail": "./src/assets/images/game_cover_2048_1796162352597.jpg",
     "featured": false,
-    "iframe": "<iframe src=\"/games/2048.html\" title=\"Tile 2048\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
+    "iframe": "<iframe src=\"./games/2048.html\" title=\"Tile 2048\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
   },
   {
     "id": "orbit-vector",
@@ -39,9 +39,9 @@
     "players": "1 Player",
     "controls": "WASD / Space to Fire",
     "description": "Pilot an agile starfighter through dense asteroid waves using twin amber bolts and three shield charges.",
-    "thumbnail": "/src/assets/images/game_cover_space_defender_1796162352783.jpg",
+    "thumbnail": "./src/assets/images/game_cover_space_defender_1796162352783.jpg",
     "featured": false,
-    "iframe": "<iframe src=\"/games/space-defender.html\" title=\"Orbit Vector\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
+    "iframe": "<iframe src=\"./games/space-defender.html\" title=\"Orbit Vector\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
   },
   {
     "id": "block-stack",
@@ -50,9 +50,9 @@
     "players": "1 Player",
     "controls": "Arrows / Space Drop",
     "description": "Rotate falling polyomino blocks, track your ghost landing guide, and clear full rows to speed up the well.",
-    "thumbnail": "/src/assets/images/game_cover_tetris_1796162352788.jpg",
+    "thumbnail": "./src/assets/images/game_cover_tetris_1796162352788.jpg",
     "featured": false,
-    "iframe": "<iframe src=\"/games/tetris.html\" title=\"Block Stack\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
+    "iframe": "<iframe src=\"./games/tetris.html\" title=\"Block Stack\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
   },
   {
     "id": "mine-grid",
@@ -61,9 +61,9 @@
     "players": "1 Player",
     "controls": "Click / Right-Click Flag",
     "description": "Deduce hidden mine coordinates from neighbor counts, plant flags with precision, and clear the entire 9x9 board.",
-    "thumbnail": "/src/assets/images/game_cover_minesweeper_1796162353326.jpg",
+    "thumbnail": "./src/assets/images/game_cover_minesweeper_1796162353326.jpg",
     "featured": false,
-    "iframe": "<iframe src=\"/games/minesweeper.html\" title=\"Mine Grid\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
+    "iframe": "<iframe src=\"./games/minesweeper.html\" title=\"Mine Grid\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
   },
   {
     "id": "paddle-rally",
@@ -74,7 +74,7 @@
     "description": "Face an adaptive rally bot in a fast-paced table duel where edge hits add spin and speed. First to 7 points wins.",
     "thumbnail": "svg:paddle-rally",
     "featured": false,
-    "iframe": "<iframe src=\"/games/pong.html\" title=\"Paddle Rally\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
+    "iframe": "<iframe src=\"./games/pong.html\" title=\"Paddle Rally\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
   },
   {
     "id": "sky-hopper",
@@ -85,6 +85,6 @@
     "description": "Thread a nimble glider through narrow architectural gate columns with crisp one-button timing.",
     "thumbnail": "svg:sky-hopper",
     "featured": false,
-    "iframe": "<iframe src=\"/games/sky-hopper.html\" title=\"Sky Hopper\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
+    "iframe": "<iframe src=\"./games/sky-hopper.html\" title=\"Sky Hopper\" loading=\"lazy\" allow=\"fullscreen\"></iframe>"
   }
 ]
