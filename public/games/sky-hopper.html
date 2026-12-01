@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sky Hopper</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0e14; color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      user-select: none;
+    }
+    .shell { width: 100%; max-width: 680px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .hud {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; background: #131820; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; font-size: 13px;
+    }
+    .stats { display: flex; gap: 18px; font-variant-numeric: tabular-nums; }
+    .label { color: #94a3b8; margin-right: 6px; font-size: 12px; }
+    .val { font-weight: 700; }
+    .stage-wrap {
+      position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: calc(100vh - 90px);
+      background: #0f141c; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; overflow: hidden;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+    .overlay {
+      position: absolute; inset: 0; background: rgba(11,14,20,0.86);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; gap: 12px; backdrop-filter: blur(4px);
+    }
+    .overlay.hidden { display: none; }
+    .btn {
+      background: #10b981; color: #052e16; border: none; padding: 10px 22px;
+      border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer;
+    }
+    .btn:hover { background: #34d399; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div class="stats">
+        <div><span class="label">Score</span><span id="score" class="val" style="color:#10b981;">0</span></div>
+        <div><span class="label">Best</span><span id="best" class="val">0</span></div>
+      </div>
+      <span style="font-size:12px; color:#94a3b8;">Click, Tap, or Space to boost</span>
+    </div>
+    <div class="stage-wrap">
+      <canvas id="c" width="640" height="480"></canvas>
+      <div id="overlay" class="overlay">
+        <h1 id="title">Sky Hopper</h1>
+        <p id="msg" style="font-size:13px; color:#94a3b8;">Tap or press Space to thread the glider through each gate column.</p>
+        <button id="startBtn" class="btn" type="button">Launch</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const overlay = document.getElementById('overlay');
+    const titleEl = document.getElementById('title');
+    const msgEl = document.getElementById('msg');
+    const startBtn = document.getElementById('startBtn');
+
+    let best = Number(localStorage.getItem('pv_hopper_best') || 0);
+    bestEl.textContent = best;
+
+    let state = 'TITLE', score = 0, frame = 0;
+    let glider = { x: 160, y: 240, vy: 0, r: 12 };
+    let pipes = [];
+
+    function start() {
+      score = 0; frame = 0;
+      glider = { x: 160, y: 240, vy: -4, r: 12 };
+      pipes = [];
+      scoreEl.textContent = 0;
+      state = 'PLAYING';
+      overlay.classList.add('hidden');
+    }
+
+    function flap() {
+      if (state !== 'PLAYING') { start(); return; }
+      glider.vy = -6.8;
+    }
+
+    function die() {
+      state = 'OVER';
+      titleEl.textContent = 'Run Ended';
+      msgEl.textContent = `Score: ${score} · Best: ${best}`;
+      startBtn.textContent = 'Play Again';
+      overlay.classList.remove('hidden');
+    }
+
+    function update() {
+      if (state !== 'PLAYING') return;
+      frame++;
+      glider.vy += 0.34;
+      glider.y += glider.vy;
+
+      if (frame % 95 === 1) {
+        const gap = 132;
+        const top = 55 + Math.random() * (480 - gap - 110);
+        pipes.push({ x: 650, w: 54, top, gap, passed: false });
+      }
+
+      pipes.forEach(p => {
+        p.x -= 3.2;
+        if (!p.passed && p.x + p.w < glider.x) {
+          p.passed = true;
+          score++;
+          scoreEl.textContent = score;
+          if (score > best) {
+            best = score;
+            bestEl.textContent = best;
+            localStorage.setItem('pv_hopper_best', String(best));
+          }
+        }
+        const hitX = glider.x + glider.r > p.x && glider.x - glider.r < p.x + p.w;
+        const hitY = glider.y - glider.r < p.top || glider.y + glider.r > p.top + p.gap;
+        if (hitX && hitY) die();
+      });
+
+      pipes = pipes.filter(p => p.x + p.w > -20);
+      if (glider.y - glider.r < 0 || glider.y + glider.r > 480) die();
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0f141c';
+      ctx.fillRect(0, 0, 640, 480);
+
+      pipes.forEach(p => {
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.fillRect(p.x, 0, p.w, p.top);
+        ctx.strokeRect(p.x, 0, p.w, p.top);
+        ctx.fillRect(p.x, p.top + p.gap, p.w, 480 - (p.top + p.gap));
+        ctx.strokeRect(p.x, p.top + p.gap, p.w, 480 - (p.top + p.gap));
+      });
+
+      ctx.save();
+      ctx.translate(glider.x, glider.y);
+      ctx.rotate(Math.max(-0.4, Math.min(0.6, glider.vy * 0.06)));
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.moveTo(15, 0);
+      ctx.lineTo(-11, -10);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-11, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+    canvas.addEventListener('mousedown', flap);
+    canvas.addEventListener('touchstart', (e) => { e.preventDefault(); flap(); }, { passive: false });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); flap(); }
+    });
+    startBtn.addEventListener('click', start);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

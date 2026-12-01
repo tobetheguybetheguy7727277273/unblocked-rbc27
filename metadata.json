@@ -1,0 +1,6 @@
+{
+  "name": "PocketVault Arcade",
+  "description": "Unblocked HTML5 arcade games stored as iframe entries in a structured JSON catalog.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
