@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retro Gridiron</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0e14; color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      user-select: none;
+    }
+    .shell {
+      width: 100%; max-width: 760px; padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .hud {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 8px 14px;
+      background: #131820; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; font-size: 13px;
+    }
+    .hud-group { display: flex; gap: 16px; align-items: center; font-variant-numeric: tabular-nums; }
+    .lbl { color: #94a3b8; font-size: 11px; margin-right: 5px; }
+    .val { font-weight: 700; color: #f8fafc; }
+    .val.amber { color: #f59e0b; }
+    .val.green { color: #34d399; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .btn {
+      background: #1e293b; border: 1px solid rgba(255,255,255,0.12);
+      color: #e2e8f0; padding: 5px 10px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: #334155; color: #fff; }
+    .btn.primary { background: #f59e0b; color: #1c1100; border-color: #f59e0b; }
+    .btn.primary:hover { background: #fbbf24; }
+    .stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 112px);
+      background: #0f291e; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; overflow: hidden;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .controls-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; font-size: 12px; color: #94a3b8; padding: 0 2px;
+    }
+    .banner {
+      position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+      background: rgba(11, 14, 20, 0.9); border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #fcd34d; padding: 6px 14px; border-radius: 8px;
+      font-size: 13px; font-weight: 700; pointer-events: none;
+      transition: opacity 150ms ease;
+    }
+    .banner.hidden { opacity: 0; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div class="hud-group">
+        <div><span class="lbl">Score</span><span id="scoreVal" class="val amber">0 - 0</span></div>
+        <div><span class="lbl">Down</span><span id="downVal" class="val">1st &amp; 10</span></div>
+        <div><span class="lbl">Ball</span><span id="yardVal" class="val green">OWN 25</span></div>
+        <div><span class="lbl">Clock</span><span id="clockVal" class="val">Q1 2:00</span></div>
+      </div>
+      <div class="actions">
+        <button id="snapBtn" class="btn primary" type="button">Snap Ball</button>
+        <button id="muteBtn" class="btn" type="button">Sound On</button>
+        <button id="resetBtn" class="btn" type="button">New Game</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <canvas id="field" width="800" height="450"></canvas>
+      <div id="banner" class="banner">Click field or press Space to Snap</div>
+    </div>
+
+    <div class="controls-bar">
+      <span>Move: WASD / Arrow Keys · Pass: Click target or press 1 / 2 · Dive: Space</span>
+      <span id="statusNote">Ready to snap</span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('field');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('scoreVal');
+    const downEl = document.getElementById('downVal');
+    const yardEl = document.getElementById('yardVal');
+    const clockEl = document.getElementById('clockVal');
+    const bannerEl = document.getElementById('banner');
+    const statusEl = document.getElementById('statusNote');
+    const snapBtn = document.getElementById('snapBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let muted = false;
+    let audioCtx = null;
+    function sfx(freq, dur, type = 'triangle', vol = 0.06) {
+      if (muted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    // Field coordinates: yards 0..100 mapped into camera around ball line of scrimmage
+    const PX_PER_YD = 14;
+    const FIELD_TOP = 38;
+    const FIELD_BOT = 412;
+    const FIELD_MID_Y = (FIELD_TOP + FIELD_BOT) / 2;
+
+    let youScore = 0, cpuScore = 0, quarter = 1, clockSec = 120;
+    let losYard = 25, firstDownYard = 35, down = 1;
+    let phase = 'PRE_SNAP'; // PRE_SNAP | LIVE | PASS_AIR | RESULT | GAME_OVER
+    let resultTimer = 0, bannerText = 'Click field or press Space to Snap';
+
+    let camYard = 25;
+    let qb = { yard: 20, y: FIELD_MID_Y, vx: 0, vy: 0, hasBall: true, diveTimer: 0 };
+    let receivers = [];
+    let defenders = [];
+    let blockers = [];
+    let ball = null; // { yard, y, vy, vyard, targetYard, targetY }
+    let mousePos = { x: 520, y: 225, active: false };
+    const keys = {};
+
+    function ord(n) {
+      return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : '4th';
+    }
+
+    function formatYard(yd) {
+      const r = Math.round(yd);
+      if (r <= 50) return `OWN ${Math.max(1, r)}`;
+      return `OPP ${Math.max(1, 100 - r)}`;
+    }
+
+    function syncHud() {
+      scoreEl.textContent = `${youScore} - ${cpuScore}`;
+      const toGo = Math.max(1, Math.round(firstDownYard - losYard));
+      downEl.textContent = firstDownYard >= 100 ? `${ord(down)} & Goal` : `${ord(down)} & ${toGo}`;
+      yardEl.textContent = formatYard(losYard);
+      const m = Math.floor(clockSec / 60);
+      const s = String(Math.floor(clockSec % 60)).padStart(2, '0');
+      clockEl.textContent = `Q${quarter} ${m}:${s}`;
+      snapBtn.disabled = phase !== 'PRE_SNAP' && phase !== 'GAME_OVER';
+      snapBtn.textContent = phase === 'GAME_OVER' ? 'Play Again' : 'Snap Ball';
+    }
+
+    function showBanner(msg) {
+      bannerText = msg;
+      bannerEl.textContent = msg;
+      bannerEl.classList.toggle('hidden', !msg);
+    }
+
+    function setupPlay() {
+      phase = 'PRE_SNAP';
+      camYard = Math.max(12, Math.min(82, losYard + 8));
+      qb = { yard: Math.max(2, losYard - 4.5), y: FIELD_MID_Y, vx: 0, vy: 0, hasBall: true, diveTimer: 0 };
+
+      const r1Dir = Math.random() > 0.5 ? 1 : -1;
+      receivers = [
+        {
+          id: 1,
+          yard: losYard, y: FIELD_TOP + 54,
+          route: Math.random() > 0.4 ? 'slant' : 'streak',
+          vy: r1Dir * 0.4, speed: 0.24, hasBall: false, caught: false
+        },
+        {
+          id: 2,
+          yard: losYard, y: FIELD_BOT - 54,
+          route: Math.random() > 0.5 ? 'out' : 'streak',
+          vy: -r1Dir * 0.3, speed: 0.23, hasBall: false, caught: false
+        }
+      ];
+
+      blockers = [
+        { yard: losYard - 0.5, y: FIELD_MID_Y - 24 },
+        { yard: losYard - 0.5, y: FIELD_MID_Y },
+        { yard: losYard - 0.5, y: FIELD_MID_Y + 24 }
+      ];
+
+      defenders = [
+        { yard: losYard + 2.5, y: FIELD_MID_Y - 28, speed: 0.145, stunned: 0 },
+        { yard: losYard + 2.5, y: FIELD_MID_Y + 28, speed: 0.145, stunned: 0 },
+        { yard: losYard + 7.5, y: FIELD_TOP + 62, speed: 0.175, stunned: 0 },
+        { yard: losYard + 7.5, y: FIELD_BOT - 62, speed: 0.175, stunned: 0 },
+        { yard: losYard + 14, y: FIELD_MID_Y, speed: 0.18, stunned: 0 }
+      ];
+
+      ball = null;
+      statusEl.textContent = 'Pre-snap · Move with WASD/Arrows after snap';
+      showBanner('Click field or press Space to Snap');
+      syncHud();
+    }
+
+    function newGame() {
+      youScore = 0; cpuScore = 0; quarter = 1; clockSec = 120;
+      losYard = 25; firstDownYard = 35; down = 1;
+      setupPlay();
+    }
+
+    function snapBall() {
+      if (phase === 'GAME_OVER') { newGame(); return; }
+      if (phase !== 'PRE_SNAP') return;
+      phase = 'LIVE';
+      showBanner('');
+      statusEl.textContent = 'Ball snapped! Run or click to pass';
+      sfx(520, 0.09);
+    }
+
+    function throwPass(targetYard, targetY) {
+      if (phase !== 'LIVE' || !qb.hasBall || qb.yard >= losYard) return;
+      qb.hasBall = false;
+      phase = 'PASS_AIR';
+      const dx = targetYard - qb.yard;
+      const dy = (targetY - qb.y) / PX_PER_YD;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const speedYds = 0.58;
+      const steps = dist / speedYds;
+      ball = {
+        yard: qb.yard,
+        y: qb.y,
+        vyard: dx / steps,
+        vy: (targetY - qb.y) / steps,
+        life: Math.ceil(steps) + 4
+      };
+      statusEl.textContent = 'Pass in the air!';
+      sfx(680, 0.08, 'sine');
+    }
+
+    function throwToReceiver(index) {
+      const rec = receivers[index];
+      if (!rec) return;
+      throwPass(rec.yard + 3.5, rec.y);
+    }
+
+    function endPlay(newYard, reason) {
+      phase = 'RESULT';
+      resultTimer = 65;
+
+      if (newYard >= 100) {
+        youScore += 7;
+        sfx(780, 0.25, 'triangle', 0.09);
+        showBanner('TOUCHDOWN! +7');
+        statusEl.textContent = 'Touchdown! Opponent possession simulated...';
+        cpuDrive();
+        losYard = 25; firstDownYard = 35; down = 1;
+        syncHud();
+        return;
+      }
+
+      if (newYard <= 0) {
+        cpuScore += 2;
+        sfx(180, 0.25, 'sawtooth');
+        showBanner('SAFETY! Opponent +2');
+        losYard = 25; firstDownYard = 35; down = 1;
+        syncHud();
+        return;
+      }
+
+      const gained = Math.round(newYard - losYard);
+      losYard = Math.max(1, Math.min(99, newYard));
+
+      if (losYard >= firstDownYard) {
+        firstDownYard = Math.min(100, losYard + 10);
+        down = 1;
+        sfx(620, 0.14);
+        showBanner(`FIRST DOWN! (+${gained} yds)`);
+      } else {
+        down += 1;
+        if (down > 4) {
+          showBanner('TURNOVER ON DOWNS');
+          sfx(200, 0.2, 'sawtooth');
+          cpuDrive();
+          losYard = 25; firstDownYard = 35; down = 1;
+        } else {
+          showBanner(reason || (gained >= 0 ? `Gain of ${gained} yds` : `Loss of ${Math.abs(gained)} yds`));
+        }
+      }
+
+      clockSec = Math.max(0, clockSec - 12);
+      if (clockSec === 0) {
+        if (quarter < 4) {
+          quarter += 1;
+          clockSec = 120;
+        } else {
+          phase = 'GAME_OVER';
+          const outcome = youScore > cpuScore ? 'YOU WIN!' : youScore < cpuScore ? 'OPPONENT WINS' : 'TIE GAME';
+          showBanner(`FINAL: ${outcome} (${youScore} - ${cpuScore})`);
+          statusEl.textContent = 'Game complete — press New Game or Space to rematch';
+        }
+      }
+      syncHud();
+    }
+
+    function cpuDrive() {
+      const r = Math.random();
+      if (r < 0.28) cpuScore += 7;
+      else if (r < 0.46) cpuScore += 3;
+    }
+
+    function yardToX(yd) {
+      return 240 + (yd - camYard) * PX_PER_YD;
+    }
+
+    function xToYard(x) {
+      return camYard + (x - 240) / PX_PER_YD;
+    }
+
+    function update() {
+      if (phase === 'RESULT') {
+        resultTimer--;
+        if (resultTimer <= 0) setupPlay();
+        return;
+      }
+      if (phase !== 'LIVE' && phase !== 'PASS_AIR') return;
+
+      const carrier = receivers.find(r => r.hasBall) || (qb.hasBall ? qb : null);
+
+      // Update QB / active carrier
+      if (carrier) {
+        let dx = 0, dy = 0;
+        if (keys['arrowright'] || keys['d']) dx += 1;
+        if (keys['arrowleft'] || keys['a']) dx -= 1;
+        if (keys['arrowup'] || keys['w']) dy -= 1;
+        if (keys['arrowdown'] || keys['s']) dy += 1;
+        const mag = Math.hypot(dx, dy) || 1;
+        const baseSpeed = carrier === qb && qb.diveTimer > 0 ? 0.34 : 0.21;
+        if (dx !== 0 || dy !== 0) {
+          carrier.yard += (dx / mag) * baseSpeed;
+          carrier.y += (dy / mag) * baseSpeed * PX_PER_YD;
+        }
+        if (qb.diveTimer > 0) qb.diveTimer--;
+        carrier.y = Math.max(FIELD_TOP + 8, Math.min(FIELD_BOT - 8, carrier.y));
+
+        if (carrier.yard >= 100) {
+          endPlay(100, 'TOUCHDOWN!');
+          return;
+        }
+        if (carrier.y <= FIELD_TOP + 10 || carrier.y >= FIELD_BOT - 10) {
+          endPlay(carrier.yard, 'Out of Bounds');
+          return;
+        }
+
+        const targetCam = Math.max(12, Math.min(82, carrier.yard + 8));
+        camYard += (targetCam - camYard) * 0.08;
+      }
+
+      // Move receivers on routes
+      receivers.forEach((rec) => {
+        if (rec.hasBall) return;
+        rec.yard = Math.min(99, rec.yard + rec.speed);
+        if (rec.route === 'slant' && rec.yard > losYard + 3) {
+          rec.y += (FIELD_MID_Y - rec.y) * 0.03;
+        } else if (rec.route === 'out' && rec.yard > losYard + 6) {
+          rec.y += rec.y < FIELD_MID_Y ? -1.4 : 1.4;
+        }
+        rec.y = Math.max(FIELD_TOP + 16, Math.min(FIELD_BOT - 16, rec.y));
+      });
+
+      // Pass flight & catch check
+      if (phase === 'PASS_AIR' && ball) {
+        ball.yard += ball.vyard;
+        ball.y += ball.vy;
+        ball.life--;
+
+        for (const rec of receivers) {
+          if (Math.hypot((rec.yard - ball.yard) * PX_PER_YD, rec.y - ball.y) < 22) {
+            rec.hasBall = true;
+            ball = null;
+            phase = 'LIVE';
+            statusEl.textContent = 'CAUGHT! Run for the end zone!';
+            sfx(660, 0.09);
+            break;
+          }
+        }
+
+        if (ball) {
+          for (const d of defenders) {
+            if (Math.hypot((d.yard - ball.yard) * PX_PER_YD, d.y - ball.y) < 15) {
+              ball = null;
+              endPlay(losYard, 'INTERCEPTED? Knocked Down — Incomplete');
+              return;
+            }
+          }
+        }
+
+        if (ball && ball.life <= 0) {
+          ball = null;
+          endPlay(losYard, 'Incomplete Pass');
+          return;
+        }
+      }
+
+      // Defenders pursue carrier or cover receivers
+      defenders.forEach((d, idx) => {
+        if (d.stunned > 0) { d.stunned--; return; }
+
+        let targetYard = carrier ? carrier.yard : receivers[0].yard;
+        let targetY = carrier ? carrier.y : receivers[0].y;
+
+        if (phase === 'LIVE' && qb.hasBall && qb.yard < losYard && idx >= 2) {
+          const r = receivers[idx % receivers.length];
+          targetYard = r.yard + 1.5;
+          targetY = r.y;
+        }
+
+        const dx = (targetYard - d.yard) * PX_PER_YD;
+        const dy = targetY - d.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        d.yard += ((dx / dist) * d.speed);
+        d.y += (dy / dist) * d.speed * PX_PER_YD;
+
+        // Blockers slow rusher
+        for (const blk of blockers) {
+          if (Math.hypot((blk.yard - d.yard) * PX_PER_YD, blk.y - d.y) < 18) {
+            d.stunned = 18;
+            d.yard += 0.35;
+          }
+        }
+
+        if (carrier && Math.hypot((carrier.yard - d.yard) * PX_PER_YD, carrier.y - d.y) < 15) {
+          sfx(150, 0.16, 'sawtooth', 0.08);
+          endPlay(carrier.yard, carrier === qb && carrier.yard < losYard ? 'Sacked!' : '');
+        }
+      });
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0f291e';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Stripes every 5 yards
+      for (let yd = 0; yd < 100; yd += 5) {
+        const x1 = yardToX(yd);
+        const x2 = yardToX(yd + 5);
+        if (x2 < -40 || x1 > 840) continue;
+        ctx.fillStyle = (yd / 5) % 2 === 0 ? '#113023' : '#0e281d';
+        ctx.fillRect(x1, FIELD_TOP, x2 - x1, FIELD_BOT - FIELD_TOP);
+      }
+
+      // End zones
+      const leftEzEnd = yardToX(0);
+      if (leftEzEnd > 0) {
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(leftEzEnd - 10 * PX_PER_YD, FIELD_TOP, 10 * PX_PER_YD, FIELD_BOT - FIELD_TOP);
+      }
+      const rightEzStart = yardToX(100);
+      if (rightEzStart < 800) {
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(rightEzStart, FIELD_TOP, 10 * PX_PER_YD, FIELD_BOT - FIELD_TOP);
+      }
+
+      // Sidelines
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, FIELD_TOP - 4, 800, 4);
+      ctx.fillRect(0, FIELD_BOT, 800, 4);
+
+      // Yard lines and numbers
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 2;
+      ctx.fillStyle = 'rgba(255,255,255,0.38)';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      for (let yd = 0; yd <= 100; yd += 10) {
+        const x = yardToX(yd);
+        if (x < -20 || x > 820) continue;
+        ctx.beginPath();
+        ctx.moveTo(x, FIELD_TOP);
+        ctx.lineTo(x, FIELD_BOT);
+        ctx.stroke();
+        if (yd > 0 && yd < 100) {
+          const label = yd <= 50 ? yd : 100 - yd;
+          ctx.fillText(String(label), x, FIELD_TOP + 22);
+          ctx.fillText(String(label), x, FIELD_BOT - 12);
+        }
+      }
+
+      // Line of scrimmage (blue) & First down line (amber)
+      const losX = yardToX(losYard);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(losX, FIELD_TOP); ctx.lineTo(losX, FIELD_BOT); ctx.stroke();
+
+      if (firstDownYard <= 100) {
+        const fdX = yardToX(firstDownYard);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(fdX, FIELD_TOP); ctx.lineTo(fdX, FIELD_BOT); ctx.stroke();
+      }
+
+      // Pre-snap route preview
+      if (phase === 'PRE_SNAP') {
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 2;
+        receivers.forEach((r) => {
+          const rx = yardToX(r.yard);
+          ctx.beginPath();
+          ctx.moveTo(rx, r.y);
+          if (r.route === 'slant') ctx.lineTo(rx + 140, FIELD_MID_Y);
+          else if (r.route === 'out') {
+            ctx.lineTo(rx + 80, r.y);
+            ctx.lineTo(rx + 120, r.y < FIELD_MID_Y ? r.y - 45 : r.y + 45);
+          } else {
+            ctx.lineTo(rx + 170, r.y);
+          }
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      }
+
+      // Aim guide when QB can pass
+      if (phase === 'LIVE' && qb.hasBall && qb.yard < losYard && mousePos.active) {
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(yardToX(qb.yard), qb.y);
+        ctx.lineTo(mousePos.x, mousePos.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Blockers
+      blockers.forEach(b => drawPlayer(yardToX(b.yard), b.y, '#10b981', '#064e3b'));
+
+      // Receivers
+      receivers.forEach(r => {
+        drawPlayer(yardToX(r.yard), r.y, '#34d399', '#065f46', r.hasBall, String(r.id));
+      });
+
+      // QB
+      drawPlayer(yardToX(qb.yard), qb.y, '#f59e0b', '#78350f', qb.hasBall, 'QB');
+
+      // Defenders
+      defenders.forEach(d => drawPlayer(yardToX(d.yard), d.y, '#ef4444', '#7f1d1d'));
+
+      // Ball in air
+      if (ball) {
+        const bx = yardToX(ball.yard);
+        ctx.fillStyle = '#b45309';
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(bx, ball.y, 9, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    function drawPlayer(x, y, fill, border, hasBall = false, tag = '') {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = hasBall ? '#ffffff' : border;
+      ctx.lineWidth = hasBall ? 2.5 : 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (tag) {
+        ctx.fillStyle = '#090d14';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, x, y + 0.5);
+      }
+      if (hasBall) {
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.ellipse(x + 7, y - 6, 5, 3, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    canvas.addEventListener('mousemove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      mousePos.x = ((e.clientX - r.left) / r.width) * canvas.width;
+      mousePos.y = ((e.clientY - r.top) / r.height) * canvas.height;
+      mousePos.active = true;
+    });
+    canvas.addEventListener('mouseleave', () => { mousePos.active = false; });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (phase === 'PRE_SNAP' || phase === 'GAME_OVER') {
+        snapBall();
+        return;
+      }
+      if (phase === 'LIVE' && qb.hasBall && qb.yard < losYard) {
+        const r = canvas.getBoundingClientRect();
+        const cx = ((e.clientX - r.left) / r.width) * canvas.width;
+        const cy = ((e.clientY - r.top) / r.height) * canvas.height;
+        throwPass(xToYard(cx), cy);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+      keys[k] = true;
+      if (k === ' ') {
+        if (phase === 'PRE_SNAP' || phase === 'GAME_OVER') snapBall();
+        else if (phase === 'LIVE') qb.diveTimer = 14;
+      }
+      if (k === '1') throwToReceiver(0);
+      if (k === '2') throwToReceiver(1);
+    });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    snapBtn.addEventListener('click', snapBall);
+    resetBtn.addEventListener('click', newGame);
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      muteBtn.textContent = muted ? 'Muted' : 'Sound On';
+    });
+
+    newGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

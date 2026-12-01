@@ -1,5 +1,27 @@
 [
   {
+    "id": "rbc27",
+    "title": "Retro Bowl College 27",
+    "category": "Action",
+    "players": "1 Player",
+    "controls": "Mouse / Touch / WASD",
+    "description": "Manage rosters, call plays, and lead your college football program to the national championship.",
+    "thumbnail": "svg:rbc27",
+    "featured": false,
+    "iframe": "<iframe src=\"https://rbc27.pages.dev/\" title=\"Retro Bowl College 27\" loading=\"lazy\" allow=\"fullscreen; autoplay; gamepad\"></iframe>"
+  },
+  {
+    "id": "retro-gridiron",
+    "title": "Retro Football (Local)",
+    "category": "Action",
+    "players": "1 Player",
+    "controls": "WASD / Click Pass / Space",
+    "description": "Self-hosted arcade football backup that runs offline with no external network requests.",
+    "thumbnail": "svg:rbc27",
+    "featured": false,
+    "iframe": "<iframe src=\"./games/retro-football.html\" title=\"Retro Football (Local)\" loading=\"lazy\" allow=\"fullscreen; autoplay\"></iframe>"
+  },
+  {
     "id": "grid-serpent",
     "title": "Grid Serpent",
     "category": "Classic",

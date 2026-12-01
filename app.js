@@ -188,6 +188,28 @@ function getAllGames() {
  * @returns {HTMLElement}
  */
 function createCoverElement(thumbnail, title, extraClass = '') {
+  if (thumbnail === 'svg:rbc27') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 400 300');
+    svg.setAttribute('aria-label', `${title} artwork`);
+    svg.setAttribute('class', `card-cover-svg ${extraClass}`);
+    svg.innerHTML =
+      '<rect width="400" height="300" fill="#0f291e"/>' +
+      '<rect x="0" y="0" width="44" height="300" fill="#143d2b"/>' +
+      '<rect x="356" y="0" width="44" height="300" fill="#143d2b"/>' +
+      '<line x1="44" y1="0" x2="44" y2="300" stroke="rgba(255,255,255,0.28)" stroke-width="2"/>' +
+      '<line x1="122" y1="0" x2="122" y2="300" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>' +
+      '<line x1="200" y1="0" x2="200" y2="300" stroke="rgba(255,255,255,0.26)" stroke-width="2"/>' +
+      '<line x1="278" y1="0" x2="278" y2="300" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>' +
+      '<line x1="356" y1="0" x2="356" y2="300" stroke="rgba(255,255,255,0.28)" stroke-width="2"/>' +
+      '<ellipse cx="200" cy="150" rx="56" ry="34" fill="#b45309" stroke="#fcd34d" stroke-width="3"/>' +
+      '<line x1="176" y1="150" x2="224" y2="150" stroke="#fef3c7" stroke-width="3"/>' +
+      '<line x1="188" y1="142" x2="188" y2="158" stroke="#fef3c7" stroke-width="2.5"/>' +
+      '<line x1="200" y1="142" x2="200" y2="158" stroke="#fef3c7" stroke-width="2.5"/>' +
+      '<line x1="212" y1="142" x2="212" y2="158" stroke="#fef3c7" stroke-width="2.5"/>';
+    return svg;
+  }
+
   if (thumbnail === 'svg:paddle-rally') {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 400 300');
@@ -480,12 +502,10 @@ function renderTheater() {
         iframe.src = parsed.src;
         iframe.title = parsed.title;
         iframe.allow = parsed.allow;
+        iframe.allowFullscreen = true;
+        iframe.referrerPolicy = 'no-referrer';
         iframe.loading = 'eager';
         iframe.className = 'theater-iframe';
-        iframe.setAttribute(
-          'sandbox',
-          'allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-popups'
-        );
         const focusIframe = () => {
           try {
             iframe.focus();
